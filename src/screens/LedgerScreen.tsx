@@ -84,6 +84,7 @@ export const LedgerScreen: React.FC = () => {
       dynamicGroup: getGroupForDate(t.date, t.createdAt),
     }));
 
+    const futureItems = categorized.filter((t) => t.dynamicGroup === 'Future');
     const todayItems = categorized.filter((t) => t.dynamicGroup === 'Today');
     const yesterdayItems = categorized.filter((t) => t.dynamicGroup === 'Yesterday');
     const lastWeekItems = categorized.filter((t) => t.dynamicGroup === 'Last Week');
@@ -94,6 +95,10 @@ export const LedgerScreen: React.FC = () => {
     const yesterday = new Date(today);
     yesterday.setDate(yesterday.getDate() - 1);
 
+    if (futureItems.length > 0) {
+      const net = futureItems.reduce((acc, t) => acc + (t.type === 'income' ? t.amount : -t.amount), 0);
+      groups.push({ name: 'Future', dateSubtitle: 'Future-Dated Entries', netTotal: net, items: futureItems });
+    }
     if (todayItems.length > 0) {
       const net = todayItems.reduce((acc, t) => acc + (t.type === 'income' ? t.amount : -t.amount), 0);
       groups.push({ name: 'Today', dateSubtitle: formatDate(today), netTotal: net, items: todayItems });

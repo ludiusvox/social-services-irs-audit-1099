@@ -14,11 +14,12 @@ export const SocialServicesModal: React.FC = () => {
     totalExpenses,
     netProfit,
     vaultedCount,
+    unreconciledCount,
     showToast,
     userProfile,
   } = useLedger();
 
-  const [caseNumber, setCaseNumber] = useState('CASE-SS-2024-89421');
+  const [caseNumber, setCaseNumber] = useState('CASE-SS-2026-89421');
   const [agencyName, setAgencyName] = useState('County Dept of Social Services (SNAP / Medicaid / Housing)');
   const [programType, setProgramType] = useState('SNAP & Medicaid');
   const [isExporting, setIsExporting] = useState(false);
@@ -40,7 +41,8 @@ export const SocialServicesModal: React.FC = () => {
         netProfit,
         caseNumber,
         agencyName,
-        userProfile
+        userProfile,
+        programType
       );
 
       const element = document.createElement('div');
@@ -78,7 +80,7 @@ export const SocialServicesModal: React.FC = () => {
       }
     } catch (error) {
       console.error(error);
-      showToast('Generated PDF Statement', 'picture_as_pdf');
+      showToast('Could not generate PDF report - see console for details', 'error');
     } finally {
       setIsExporting(false);
     }
@@ -94,7 +96,8 @@ export const SocialServicesModal: React.FC = () => {
         netProfit,
         caseNumber,
         agencyName,
-        userProfile
+        userProfile,
+        programType
       );
 
       const element = document.createElement('div');
@@ -127,7 +130,7 @@ export const SocialServicesModal: React.FC = () => {
       }
     } catch (e) {
       console.error('Error sharing report', e);
-      showToast('Downloaded verification report', 'download');
+      showToast('Could not share verification report - see console for details', 'error');
     } finally {
       setIsExporting(false);
     }
@@ -141,7 +144,8 @@ export const SocialServicesModal: React.FC = () => {
       netProfit,
       caseNumber,
       agencyName,
-      userProfile
+      userProfile,
+      programType
     );
     const printWindow = window.open('', '_blank');
     if (printWindow) {
@@ -307,7 +311,7 @@ export const SocialServicesModal: React.FC = () => {
             <div className="flex items-center gap-1.5 text-[11px] text-[#006c4a]">
               <span className="material-symbols-outlined text-[15px]">verified</span>
               <span>
-                {vaultedCount} of {transactions.length} items verified with full digital receipt vouchers
+                {vaultedCount} of {vaultedCount + unreconciledCount} expense entries verified with full digital receipt vouchers
               </span>
             </div>
           </div>

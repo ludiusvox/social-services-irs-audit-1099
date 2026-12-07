@@ -3,9 +3,9 @@ import { Transaction } from '../types';
 /**
  * Dynamically computes the relative time group for a transaction based on the current system date.
  * Guarantees transactions transition seamlessly across day rollovers:
- * Today -> Yesterday -> Last Week -> Earlier
+ * Future -> Today -> Yesterday -> Last Week -> Earlier
  */
-export function getGroupForDate(txDateStr?: string, txCreatedAt?: number): 'Today' | 'Yesterday' | 'Last Week' | 'Earlier' {
+export function getGroupForDate(txDateStr?: string, txCreatedAt?: number): 'Future' | 'Today' | 'Yesterday' | 'Last Week' | 'Earlier' {
   const now = new Date();
   const todayReset = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 
@@ -36,7 +36,10 @@ export function getGroupForDate(txDateStr?: string, txCreatedAt?: number): 'Toda
   const msPerDay = 1000 * 60 * 60 * 24;
   const diffDays = Math.floor((todayReset - txTime) / msPerDay);
 
-  if (diffDays <= 0) {
+  if (diffDays < 0) {
+    // Future-dated entries get their own bucket instead of being mislabeled Today
+    return 'Future';
+  } else if (diffDays === 0) {
     return 'Today';
   } else if (diffDays === 1) {
     return 'Yesterday';

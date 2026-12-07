@@ -12,3 +12,5 @@ android/app/build/
 android/build/
 android/.gradle/
 android/local.properties
+android/keystore.properties
+.idea/caches/

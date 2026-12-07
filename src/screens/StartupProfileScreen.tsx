@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { useLedger } from '../context/LedgerContext';
+import { buildInitialsAvatar } from '../utils/avatar';
 
 export const StartupProfileScreen: React.FC = () => {
   const { saveUserProfile } = useLedger();
@@ -27,7 +28,7 @@ export const StartupProfileScreen: React.FC = () => {
       name: name.trim(),
       businessName: businessName.trim(),
       accountingMethod,
-      profileImageUrl: profileImageUrl || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(name.trim()) + '&background=82f5c1&color=006c4a'
+      profileImageUrl: profileImageUrl || buildInitialsAvatar(name.trim())
     });
   };
 

@@ -3,6 +3,42 @@ import { Transaction, UserProfile } from '../types';
 import { Capacitor } from '@capacitor/core';
 import { saveAndShareFileNative } from './capacitorNative';
 
+/**
+ * Escape untrusted strings before interpolating them into generated HTML
+ * reports. All user-controlled fields (counterparty, category, profile name,
+ * case number, agency name, file names, image URLs) pass through here so that
+ * markup injected into a transaction cannot execute in the report viewer,
+ * print window, or PDF renderer.
+ */
+function escapeHtml(value: unknown): string {
+  return String(value ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string)
+  );
+}
+
+/**
+ * CSV-safe field encoding: always quotes, doubles embedded quotes, and
+ * neutralizes spreadsheet formula injection by prefixing a leading apostrophe
+ * (Excel/LibreOffice text marker) to fields that begin with =, +, -, @, tab,
+ * or CR.
+ */
+function csvField(value: unknown): string {
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+/**
+ * Only allow inline image sources that cannot break out of the src attribute
+ * or execute script: data:image/* and http(s) URLs. Anything else is dropped.
+ */
+function safeImageSrc(url: string | undefined | null): string {
+  if (!url) return '';
+  if (/^data:image\//i.test(url) || /^https?:\/\//i.test(url)) return escapeHtml(url);
+  return '';
+}
+
 export function generateLedgerCSV(transactions: Transaction[]): string {
   const headers = [
     'Transaction ID',
@@ -21,19 +57,19 @@ export function generateLedgerCSV(transactions: Transaction[]): string {
   ];
 
   const rows = transactions.map((t) => [
-    t.id,
-    t.date,
-    t.type.toUpperCase(),
-    t.amount.toFixed(2),
-    `"${(t.counterparty || '').replace(/"/g, '""')}"`,
-    `"${(t.category || '').replace(/"/g, '""')}"`,
-    `"${(t.categoryLine || (t.type === 'income' ? 'Gross Receipts (Line 1)' : 'General Expense')).replace(/"/g, '""')}"`,
-    t.paymentMethod.toUpperCase(),
-    `"${(t.accountLabel || '').replace(/"/g, '""')}"`,
-    t.hasReceipt ? 'VAULTED & AUDIT-READY' : 'UNRECONCILED (MISSING PROOF)',
-    t.receipt ? `"${t.receipt.fileName}"` : 'N/A',
-    `"${(t.taxTag || 'Standard').replace(/"/g, '""')}"`,
-    `"${(t.memo || '').replace(/"/g, '""')}"`
+    csvField(t.id),
+    csvField(t.date),
+    csvField(t.type.toUpperCase()),
+    csvField(t.amount.toFixed(2)),
+    csvField(t.counterparty),
+    csvField(t.category),
+    csvField(t.categoryLine || (t.type === 'income' ? 'Gross Receipts (Line 1)' : 'General Expense')),
+    csvField(t.paymentMethod.toUpperCase()),
+    csvField(t.accountLabel),
+    csvField(t.hasReceipt ? 'VAULTED & AUDIT-READY' : 'UNRECONCILED (MISSING PROOF)'),
+    csvField(t.receipt ? t.receipt.fileName : 'N/A'),
+    csvField(t.taxTag || 'Standard'),
+    csvField(t.memo)
   ]);
 
   return [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
@@ -55,7 +91,17 @@ export async function downloadFile(filename: string, content: Blob | string, mim
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  // Revoke asynchronously: some browsers cancel an in-flight download if the
+  // object URL is revoked synchronously right after the click.
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+/** Expense-only proof rate, matching the auditReadiness metric in LedgerContext. */
+function expenseProofStats(transactions: Transaction[]) {
+  const expenses = transactions.filter((t) => t.type === 'expense');
+  const vaulted = expenses.filter((t) => t.hasReceipt).length;
+  const readiness = expenses.length > 0 ? Math.round((vaulted / expenses.length) * 100) : 100;
+  return { expenseCount: expenses.length, vaulted, readiness };
 }
 
 export async function generateTaxBundleZip(
@@ -72,6 +118,19 @@ export async function generateTaxBundleZip(
   const csvContent = generateLedgerCSV(transactions);
   zip.file(`Schedule_C_Ledger_${taxYear}.csv`, csvContent);
 
+  // Real integrity digest of the ledger CSV (SHA-256 via Web Crypto).
+  let ledgerCsvSha256 = 'unavailable';
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(csvContent));
+    ledgerCsvSha256 = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  } catch {
+    console.warn('[LedgerLens] crypto.subtle unavailable; manifest digest omitted');
+  }
+
+  const { expenseCount, vaulted, readiness } = expenseProofStats(transactions);
+
   // 2. Add Schedule C Summary text report
   const summaryContent = `=====================================================
 LEDGERLENS TAX YEAR ${taxYear} (Q1-Q4) IRS SCHEDULE C AUDIT SUMMARY
@@ -79,7 +138,7 @@ LEDGERLENS TAX YEAR ${taxYear} (Q1-Q4) IRS SCHEDULE C AUDIT SUMMARY
 Generated: ${new Date().toISOString()}
 Taxpayer: ${userProfile?.name || 'User'} (${userProfile?.businessName || 'Business'})
 Reconciliation Standard: Double-Entry Accrual / Cash Modified
-Audit Readiness: ${transactions.length > 0 ? Math.round((transactions.filter(t => t.hasReceipt).length / transactions.length) * 100) : 100}%
+Audit Readiness (expenses with photo proof): ${readiness}%
 
 [INCOME BREAKDOWN]
 Gross Operating Income: $${grossIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })}
@@ -95,24 +154,25 @@ Recommended Estimated Tax Reserve (25%): $${Math.max(0, netProfit * 0.25).toLoca
 
 [AUDIT EVIDENCE LEDGER]
 Total Logged Transactions: ${transactions.length}
-Vaulted with Cryptographic Photo Proof: ${transactions.filter(t => t.hasReceipt).length}
-Unreconciled Pending Proof: ${transactions.filter(t => !t.hasReceipt).length}
+Expenses With Attached Photo Proof: ${vaulted} of ${expenseCount}
+Unreconciled Pending Proof: ${expenseCount - vaulted}
 
 =====================================================
-Signed & Verified by LedgerLens Vault Engine
+Generated locally by LedgerLens from records entered by the user.
+This export is not an IRS filing and has not been reviewed by the IRS.
 `;
   zip.file('IRS_Schedule_C_Summary.txt', summaryContent);
 
-  // 3. Add cryptographic manifest
+  // 3. Integrity manifest (real SHA-256 digest of the ledger CSV)
   const manifest = {
     app: 'LedgerLens',
     version: '2027.1',
     timestamp: new Date().toISOString(),
     taxYear: parseInt(taxYear) || 2027,
-    status: 'Safe Harbor Achieved',
+    status: 'User-generated export - verify before filing',
     reconciledLogsCount: transactions.length,
-    vaultedProofCount: transactions.filter((t) => t.hasReceipt).length,
-    sampleHash: '0x8f4c2e17a99b4d63e911c4b72024fa98',
+    vaultedProofCount: vaulted,
+    ledgerCsvSha256
   };
   zip.file('Audit_Manifest_Signatures.json', JSON.stringify(manifest, null, 2));
 
@@ -200,7 +260,7 @@ export function generateSocialServicesReportText(
   const monthlyGross = (grossIncome / 12).toFixed(2);
   const monthlyExp = (totalExpenses / 12).toFixed(2);
   const monthlyNet = (netProfit / 12).toFixed(2);
-  const verifiedCount = transactions.filter(t => t.hasReceipt).length;
+  const { expenseCount, vaulted, readiness } = expenseProofStats(transactions);
 
   return `================================================================================
 OFFICIAL SOCIAL SERVICES & PUBLIC ASSISTANCE PROOF OF INCOME REPORT
@@ -228,7 +288,6 @@ Total Allowable Business Expenses:        -$${totalExpenses.toLocaleString('en-U
 --------------------------------------------------------------------------------
 NET SELF-EMPLOYMENT INCOME (ANNUAL):       $${netProfit.toLocaleString('en-US', { minimumFractionDigits: 2 })}
 ================================================================================
-
 CASEWORKER MONTHLY COUNTABLE INCOME (Divided by 12 months):
   • Average Monthly Gross Revenue:         $${monthlyGross} / month
   • Average Monthly Allowable Expenses:   -$${monthlyExp} / month
@@ -247,7 +306,7 @@ regulations, the following ordinary, necessary business costs are deducted:
 4. AUDIT & VERIFICATION TRAIL
 --------------------------------------------------------------------------------
 Total Transaction Logs Reconciled:        ${transactions.length}
-Transactions with Attached Photo Proof:   ${verifiedCount} (${transactions.length > 0 ? Math.round((verifiedCount / transactions.length) * 100) : 100}% verified)
+Expense Entries With Photo Proof:          ${vaulted} of ${expenseCount} (${readiness}% verified)
 Storage Mode:                             Local Storage
 
 --------------------------------------------------------------------------------
@@ -273,26 +332,28 @@ export function generateSocialServicesReportHTML(
   netProfit: number,
   caseNumber = 'CASE-SS-2026-89421',
   agencyName = 'County Department of Social Services',
-  userProfile?: UserProfile | null
+  userProfile?: UserProfile | null,
+  programType?: string
 ): string {
   const monthlyGross = (grossIncome / 12).toFixed(2);
   const monthlyExp = (totalExpenses / 12).toFixed(2);
   const monthlyNet = (netProfit / 12).toFixed(2);
-  const verifiedCount = transactions.filter(t => t.hasReceipt).length;
+  const { expenseCount, vaulted, readiness } = expenseProofStats(transactions);
 
   const expensesHtml = transactions
     .filter(t => t.type === 'expense')
     .map(t => {
       const receipt = t.receipt;
+      const receiptSrc = safeImageSrc(receipt?.imageUrl);
       return `
         <div style="page-break-inside: avoid; margin-bottom: 25px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; background: #ffffff;">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #f1f5f9; padding-bottom: 10px; margin-bottom: 12px;">
             <div>
-              <h4 style="margin: 0 0 4px 0; font-size: 15px; font-weight: bold; color: #0f172a;">${t.counterparty}</h4>
+              <h4 style="margin: 0 0 4px 0; font-size: 15px; font-weight: bold; color: #0f172a;">${escapeHtml(t.counterparty)}</h4>
               <p style="margin: 0; font-size: 11px; color: #475569;">
                 <strong>Date:</strong> ${new Date(t.date).toLocaleDateString('en-US')} &bull;
-                <strong>Category:</strong> ${t.category} (${t.categoryLine || 'General Expense'}) &bull;
-                <strong>Payment Method:</strong> ${t.paymentMethod}
+                <strong>Category:</strong> ${escapeHtml(t.category)} (${escapeHtml(t.categoryLine || 'General Expense')}) &bull;
+                <strong>Payment Method:</strong> ${escapeHtml(t.paymentMethod)}
               </p>
             </div>
             <div style="text-align: right;">
@@ -302,11 +363,17 @@ export function generateSocialServicesReportHTML(
           ${receipt ? `
           <div style="margin-top: 10px;">
             <p style="margin: 0 0 8px 0; font-size: 11px; font-weight: bold; color: #475569; text-transform: uppercase; letter-spacing: 0.05em;">
-              Attached Photo Voucher / Full Receipt Proof (${receipt.fileName || 'Verified Document'})
+              Attached Photo Voucher / Full Receipt Proof (${escapeHtml(receipt.fileName || 'Verified Document')})
             </p>
+            ${receiptSrc ? `
             <div style="text-align: center; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px;">
-              <img src="${receipt.imageUrl}" style="width: 100%; max-width: 100%; height: auto; max-height: 900px; object-fit: contain; border-radius: 6px; display: block; margin: 0 auto;" alt="Full Size Receipt for ${t.counterparty}" />
+              <img src="${receiptSrc}" style="width: 100%; max-width: 100%; height: auto; max-height: 900px; object-fit: contain; border-radius: 6px; display: block; margin: 0 auto;" alt="Full Size Receipt for ${escapeHtml(t.counterparty)}" />
             </div>
+            ` : `
+            <div style="margin-top: 10px; padding: 8px 12px; background: #fffbeb; border: 1px dashed #fcd34d; border-radius: 6px;">
+              <p style="margin: 0; font-size: 11px; color: #92400e; font-style: italic;">Receipt image source could not be verified and was omitted from this report</p>
+            </div>
+            `}
           </div>
           ` : `
           <div style="margin-top: 10px; padding: 8px 12px; background: #fef2f2; border: 1px dashed #fca5a5; border-radius: 6px;">
@@ -321,12 +388,12 @@ export function generateSocialServicesReportHTML(
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Social Services Income Verification - ${userProfile?.name || 'User'}</title>
+  <title>Social Services Income Verification - ${escapeHtml(userProfile?.name || 'User')}</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #0f172a; margin: 40px; font-size: 13px; line-height: 1.5; }
     .header { border-bottom: 2px solid #0f172a; padding-bottom: 15px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-start; }
     .title { font-size: 18px; font-weight: bold; text-transform: uppercase; color: #0f172a; margin: 0; }
-    .subtitle { font-size: 12px; color: #475569; margin-top: 4px; }
+    .subtitle { font-size: 12px; color: #475569; margin-top: 2px; }
     .badge { background: #006c4a; color: white; padding: 4px 10px; border-radius: 9999px; font-size: 11px; font-weight: bold; text-transform: uppercase; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
     .box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; }
@@ -355,20 +422,21 @@ export function generateSocialServicesReportHTML(
     </div>
     <div style="text-align: right;">
       <span class="badge">Official Proof of Income</span>
-      <p style="margin: 6px 0 0; font-size: 11px; color: #64748b;">Case Ref: <strong>${caseNumber}</strong></p>
+      <p style="margin: 6px 0 0; font-size: 11px; color: #64748b;">Case Ref: <strong>${escapeHtml(caseNumber)}</strong></p>
     </div>
   </div>
 
   <div class="grid">
     <div class="box">
       <h4>Applicant & Case Details</h4>
-      <p style="margin: 2px 0;"><strong>${userProfile?.name || 'User'}</strong> (Sole Proprietor)</p>
-      <p style="margin: 2px 0;">${userProfile?.businessName || 'Business'}</p>
+      <p style="margin: 2px 0;"><strong>${escapeHtml(userProfile?.name || 'User')}</strong> (Sole Proprietor)</p>
+      <p style="margin: 2px 0;">${escapeHtml(userProfile?.businessName || 'Business')}</p>
       <p style="margin: 2px 0;">Tax Period: 2026 Annual (Q1 - Q4)</p>
     </div>
     <div class="box">
       <h4>Receiving Social Services Agency</h4>
-      <p style="margin: 2px 0;"><strong>${agencyName}</strong></p>
+      <p style="margin: 2px 0;"><strong>${escapeHtml(agencyName)}</strong></p>
+      ${programType ? `<p style="margin: 2px 0;">Program: <strong>${escapeHtml(programType)}</strong></p>` : ''}
       <p style="margin: 2px 0;">Caseworker Verification Portal</p>
       <p style="margin: 2px 0;">Generated: ${new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
     </div>
@@ -379,7 +447,7 @@ export function generateSocialServicesReportHTML(
     <div style="display: flex; justify-content: space-between; align-items: baseline;">
       <div>
         <div class="big-num">$${monthlyNet} <span style="font-size: 14px; font-weight: normal; color: #475569;">/ month</span></div>
-        <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Gross revenue less standard allowable operating deductions divided over 12-month period</div>
+        <div style="font-size: 11px; color: #475569; margin-top: 4px;">Gross revenue less standard allowable operating deductions divided over 12-month period</div>
       </div>
       <div style="text-align: right;">
         <span style="font-weight: 600; color: #0f172a;">Annual Net: $${netProfit.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
@@ -420,14 +488,14 @@ export function generateSocialServicesReportHTML(
   <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 20px;">
     <h4 style="margin: 0 0 4px 0; font-size: 11px; text-transform: uppercase; color: #64748b;">Verification & Audit Proof</h4>
     <p style="margin: 0; font-size: 11px; color: #475569;">
-      This statement is generated directly from LedgerLens. ${verifiedCount} of ${transactions.length} transactions have digital photo vouchers attached.
+      This statement is generated locally by LedgerLens from user-entered records. ${vaulted} of ${expenseCount} expense entries have digital photo vouchers attached (${readiness}% verified).
     </p>
   </div>
 
   <div class="signature-area">
     <div>
       <div class="sig-line"></div>
-      <p style="margin: 0; font-size: 11px;"><strong>${userProfile?.name || 'User'}</strong> (Self-Employed Applicant)</p>
+      <p style="margin: 0; font-size: 11px;"><strong>${escapeHtml(userProfile?.name || 'User')}</strong> (Self-Employed Applicant)</p>
       <p style="margin: 0; font-size: 10px; color: #64748b;">Date: ${new Date().toLocaleDateString('en-US')}</p>
     </div>
     <div>

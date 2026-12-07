@@ -16,7 +16,7 @@ export const ShareCpaModal: React.FC = () => {
     showToast,
   } = useLedger();
 
-  const [cpaEmail, setCpaEmail] = useState('marcus.cpa@taxpartners.com');
+  const [cpaEmail, setCpaEmail] = useState('');
   const [isExporting, setIsExporting] = useState(false);
 
   if (!isShareCpaOpen) return null;
@@ -36,7 +36,7 @@ export const ShareCpaModal: React.FC = () => {
       showToast(`Tax bundle saved to device Downloads`, 'archive');
       setIsShareCpaOpen(false);
     } catch (e) {
-      showToast('Tax bundle exported', 'archive');
+      showToast('Tax bundle export failed - see console for details', 'error');
     } finally {
       setIsExporting(false);
     }

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useLedger } from '../context/LedgerContext';
 import { PaymentMethod, TransactionType } from '../types';
-import { INITIAL_RECEIPTS } from '../data/initialData';
 import { takeReceiptPhotoNative } from '../utils/capacitorNative';
 
 export const LogTransactionScreen: React.FC = () => {
@@ -15,7 +14,7 @@ export const LogTransactionScreen: React.FC = () => {
   const [date, setDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [memo, setMemo] = useState<string>('');
   
-  // Attached receipt state
+  // Attached receipt state (starts empty; user attaches a real photo/file)
   const [hasReceipt, setHasReceipt] = useState<boolean>(false);
   const [receiptImage, setReceiptImage] = useState<string>('');
   const [receiptFileName, setReceiptFileName] = useState<string>('');

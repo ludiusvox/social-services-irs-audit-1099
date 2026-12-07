@@ -1,8 +1,9 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef, ReactNode } from 'react';
 import { ScreenId, Transaction, ReceiptData, UserProfile } from '../types';
 import { INITIAL_TRANSACTIONS } from '../data/initialData';
 import { db, enablePersistentStorage } from '../db/ledgerDatabase';
 import { getGroupForDate, normalizeTransactionGroups } from '../utils/dateGrouping';
+import { buildInitialsAvatar } from '../utils/avatar';
 
 interface ToastState {
   id: number;
@@ -61,6 +62,19 @@ const STORAGE_KEY = 'ledgerlens_txs_v1';
 const RESERVE_KEY = 'ledgerlens_reserve_v1';
 const PROFILE_KEY = 'ledgerlens_profile_v1';
 
+// Monotonic counter for toast keys: Date.now() alone collides when two toasts
+// are raised in the same millisecond (duplicate React keys; one dismissal
+// filter would remove both).
+let toastIdCounter = 0;
+
+/** Collision-resistant id for user-created records (crypto.randomUUID where available). */
+function newRecordId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 export const LedgerProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(() => {
     try {
@@ -68,7 +82,8 @@ export const LedgerProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && parsed.profileImageUrl && parsed.profileImageUrl.startsWith('blob:')) {
-           parsed.profileImageUrl = 'https://ui-avatars.com/api/?name=' + encodeURIComponent(parsed.name || 'User') + '&background=82f5c1&color=006c4a';
+           // blob: URLs do not survive a reload; regenerate a fully local avatar
+           parsed.profileImageUrl = buildInitialsAvatar(parsed.name || 'User');
         }
         return parsed;
       }
@@ -106,6 +121,13 @@ export const LedgerProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [isShareCpaOpen, setIsShareCpaOpen] = useState(false);
   const [isSocialServicesOpen, setIsSocialServicesOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastState[]>([]);
+
+  // Mirror of the latest transactions for use inside event handlers, so side
+  // effects (Dexie writes) never live inside a setState updater.
+  const transactionsRef = useRef<Transaction[]>(transactions);
+  useEffect(() => {
+    transactionsRef.current = transactions;
+  }, [transactions]);
 
   // Load and sync from Dexie embedded NoSQL Database on mount
   useEffect(() => {
@@ -171,11 +193,9 @@ export const LedgerProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        setTransactions((prev) => {
-          const updated = normalizeTransactionGroups(prev);
-          db.transactions.bulkPut(updated).catch(console.error);
-          return updated;
-        });
+        const updated = normalizeTransactionGroups(transactionsRef.current);
+        setTransactions(updated);
+        db.transactions.bulkPut(updated).catch(console.error);
       }
     };
 
@@ -191,11 +211,23 @@ export const LedgerProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
     } catch (e) {
       console.error('Failed to sync secondary storage', e);
+      // Quota exceeded (likely base64 receipt images): retry with a ledger-only
+      // backup so the financial records themselves are never silently lost.
+      try {
+        const withoutReceipts = transactions.map((tx) => {
+          const { receipt: _receipt, ...rest } = tx;
+          return rest;
+        });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(withoutReceipts));
+        console.warn('[LedgerLens] Storage quota exceeded; localStorage backup saved without receipt images');
+      } catch (e2) {
+        console.error('[LedgerLens] Secondary storage backup failed', e2);
+      }
     }
   }, [transactions]);
 
   const showToast = (text: string, icon: string = 'check_circle') => {
-    const id = Date.now();
+    const id = ++toastIdCounter;
     setToasts((prev) => [...prev, { id, text, icon }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -220,7 +252,7 @@ export const LedgerProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
     const newTx: Transaction = {
       ...txData,
-      id: `tx-user-${createdAt}`,
+      id: newRecordId('tx-user'),
       group,
       createdAt,
     };
@@ -251,30 +283,28 @@ export const LedgerProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   };
 
   const attachReceiptToTransaction = async (txId: string, receipt: ReceiptData) => {
-    let updatedTx: Transaction | null = null;
+    // Compute the updated record from the current committed state instead of
+    // capturing it via a side effect inside a setState updater.
+    const existing = transactionsRef.current.find((tx) => tx.id === txId);
+    if (!existing) {
+      setAttachingTxId(null);
+      return;
+    }
 
-    setTransactions((prev) =>
-      prev.map((tx) => {
-        if (tx.id === txId) {
-          updatedTx = {
-            ...tx,
-            hasReceipt: true,
-            missingProofReason: undefined,
-            tag: tx.tag === 'Audit Alert' || tx.tag === 'No Invoice' ? 'Verified' : tx.tag,
-            receipt,
-          };
-          return updatedTx;
-        }
-        return tx;
-      })
-    );
+    const updatedTx: Transaction = {
+      ...existing,
+      hasReceipt: true,
+      missingProofReason: undefined,
+      tag: existing.tag === 'Audit Alert' || existing.tag === 'No Invoice' ? 'Verified' : existing.tag,
+      receipt,
+    };
 
-    if (updatedTx) {
-      try {
-        await db.transactions.put(updatedTx);
-      } catch (err) {
-        console.error('[LedgerLens NoSQL] Failed updating receipt', err);
-      }
+    setTransactions((prev) => prev.map((tx) => (tx.id === txId ? updatedTx : tx)));
+
+    try {
+      await db.transactions.put(updatedTx);
+    } catch (err) {
+      console.error('[LedgerLens NoSQL] Failed updating receipt', err);
     }
 
     setAttachingTxId(null);

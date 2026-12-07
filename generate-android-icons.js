@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import sharp from 'sharp';
 
@@ -27,7 +28,7 @@ function findSourceIcon() {
   }
 
   const candidatePaths = [
-    path.join('C:', 'Users', 'Aaron', 'Downloads', 'icon rev-01.png'),
+    path.join(os.homedir(), 'Downloads', 'icon rev-01.png'),
     path.join(process.cwd(), 'assets', 'icon.png'),
     path.join(process.cwd(), 'resources', 'icon.png'),
     path.join(process.cwd(), 'public', 'icon.png')
@@ -49,7 +50,7 @@ function findSourceIcon() {
  */
 function findFeatureGraphicSource() {
   const candidatePaths = [
-    path.join('C:', 'Users', 'Aaron', 'Downloads', 'icon rev-01a.png'),
+    path.join(os.homedir(), 'Downloads', 'icon rev-01a.png'),
     path.join(process.cwd(), 'assets', 'icon rev-01a.png')
   ];
 

@@ -41,7 +41,7 @@ export interface Transaction {
   hasReceipt: boolean;
   missingProofReason?: 'Audit Alert' | 'No Invoice' | 'Missing Proof' | 'Missing Invoice PDF';
   receipt?: ReceiptData;
-  group: 'Today' | 'Yesterday' | 'Last Week' | 'Earlier';
+  group: 'Future' | 'Today' | 'Yesterday' | 'Last Week' | 'Earlier';
   createdAt: number;
 }
 

@@ -1,5 +1,13 @@
 apply plugin: 'com.android.application'
 
+// Signing credentials live in the untracked android/keystore.properties (or
+// environment variables), never in this file. See .gitignore.
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { stream -> keystoreProperties.load(stream) }
+}
+
 android {
     namespace = "com.ledgerlens.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -18,10 +26,10 @@ android {
     }
     signingConfigs {
         release {
-            storeFile file('release.jks')
-            storePassword 'ledgerlens123'
-            keyAlias 'ledgerlens-key'
-            keyPassword 'ledgerlens123'
+            storeFile file(System.getenv('LEDGERLENS_KEYSTORE') ?: 'release.keystore')
+            storePassword System.getenv('LEDGERLENS_STORE_PASSWORD') ?: keystoreProperties.getProperty('storePassword', '')
+            keyAlias System.getenv('LEDGERLENS_KEY_ALIAS') ?: keystoreProperties.getProperty('keyAlias', 'ledgerlens-key')
+            keyPassword System.getenv('LEDGERLENS_KEY_PASSWORD') ?: keystoreProperties.getProperty('keyPassword', '')
         }
     }
     buildTypes {

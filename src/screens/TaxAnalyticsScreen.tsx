@@ -114,7 +114,7 @@ export const TaxAnalyticsScreen: React.FC = () => {
       downloadFile(`LedgerLens_TaxBundle_${activeTaxYear}.zip`, zipBlob, 'application/zip');
       showToast(`Complete Tax Bundle ZIP downloaded (${sizeDisplay})`, 'archive');
     } catch (e) {
-      showToast('Downloaded Complete Tax Package', 'archive');
+      showToast('Tax bundle export failed - see console for details', 'error');
     } finally {
       setIsDownloadingZip(false);
     }
