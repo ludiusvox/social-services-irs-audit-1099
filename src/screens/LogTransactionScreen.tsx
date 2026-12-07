@@ -550,7 +550,7 @@ export const LogTransactionScreen: React.FC = () => {
         <div className="flex items-center justify-center gap-1.5 mt-2 text-center">
           <span className="material-symbols-outlined text-[14px] text-[#006c4a]">check_circle</span>
           <span className="font-label-sm text-[11px] text-[#45464d]">
-            Instant double-entry sync • 256-bit client-side encrypted
+            Instant double-entry sync • Stored locally on your device
           </span>
         </div>
       </div>

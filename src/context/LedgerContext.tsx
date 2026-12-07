@@ -345,7 +345,9 @@ export const LedgerProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       if (tx.type === 'income') {
         income += tx.amount;
         if (tx.paymentMethod === 'cash') cashInc += tx.amount;
-        else paypalInc += tx.amount;
+        else if (tx.paymentMethod === 'paypal') paypalInc += tx.amount;
+        // deposit/card/mastercard inflows count toward grossIncome only;
+        // labeling them all as PayPal overstated the PayPal breakdown.
       } else {
         expenses += tx.amount;
         if (tx.hasReceipt) {

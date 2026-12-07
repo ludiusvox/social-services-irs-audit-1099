@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { useLedger } from '../context/LedgerContext';
-import { downloadFile, generateLedgerCSV, generateTaxBundleZip, generateSocialServicesReportHTML } from '../utils/taxExport';
+import { downloadFile, generateLedgerCSV, generateTaxBundleZip, generateSocialServicesReportHTML, escapeHtml } from '../utils/taxExport';
 import { importTransactionsFromZip } from '../utils/importZip';
 
 export const TaxAnalyticsScreen: React.FC = () => {
@@ -127,9 +127,9 @@ export const TaxAnalyticsScreen: React.FC = () => {
       // Trigger Schedule C Summary statement
       const summaryText = `LEDGERLENS TAX YEAR ${activeTaxYear} IRS SCHEDULE C OFFICIAL ALLOCATIONS
 =============================================================
-Taxpayer: ${userProfile?.name || 'User'} (${userProfile?.businessName || 'Business'})
+Taxpayer: ${escapeHtml(userProfile?.name || 'User')} (${escapeHtml(userProfile?.businessName || 'Business')})
 Tax Period: ${selectedPeriod}
-Status: Reconciled & Audit-Proofed
+Status: User-reconciled ledger (not an IRS filing)
 
 PART I: INCOME
 Line 1: Gross receipts or sales: $${grossIncome.toLocaleString('en-US', { minimumFractionDigits: 2 })}
@@ -270,7 +270,7 @@ Audit Readiness: ${auditReadinessPercent}% (${vaultedCount} Verified Photo Proof
               </span>
             </div>
             <p className="font-body-sm text-[12px] text-[#45464d] mt-0.5 leading-snug">
-              You have fully reconciled your fourth quarter accounts. Estimated payment safe harbor threshold achieved!
+              Estimated safe-harbor reserve based on your logged net profit. Confirm your safe-harbor status with a tax professional.
             </p>
           </div>
         </div>
@@ -423,7 +423,7 @@ Audit Readiness: ${auditReadinessPercent}% (${vaultedCount} Verified Photo Proof
             <span className="material-symbols-outlined text-[16px] text-[#006c4a]">
               check_circle
             </span>
-            <span className="font-body-sm text-[11px]">Audit trail cryptographically logged</span>
+            <span className="font-body-sm text-[11px]">Audit trail stored locally on your device</span>
           </div>
           {unreconciledCount > 0 ? (
             <button
@@ -869,7 +869,7 @@ Audit Readiness: ${auditReadinessPercent}% (${vaultedCount} Verified Photo Proof
                   Submit to Social Services Caseworker
                 </span>
                 <span className="font-body-sm text-[12px] text-[#45464d] block">
-                  Encrypted benefit portal transmission with Case ID
+                  Income statement prepared for your caseworker, with Case ID
                 </span>
               </div>
             </div>
@@ -891,7 +891,7 @@ Audit Readiness: ${auditReadinessPercent}% (${vaultedCount} Verified Photo Proof
                   Send directly to CPA
                 </span>
                 <span className="font-body-sm text-[12px] text-[#45464d] block">
-                  Secure password-protected handoff link
+                  Exportable tax bundle to attach in your email app
                 </span>
               </div>
             </div>

@@ -82,7 +82,7 @@ export const ProfileModal: React.FC = () => {
                   <span>Double-Entry Local Storage</span>
                 </div>
                 <span className="text-[11px] font-semibold text-[#006c4a] bg-[#82f5c1]/30 px-2 py-0.5 rounded-full">
-                  Encrypted Offline
+                  Local & Offline
                 </span>
               </div>
 

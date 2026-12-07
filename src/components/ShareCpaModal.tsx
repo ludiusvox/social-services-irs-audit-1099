@@ -148,7 +148,7 @@ export const ShareCpaModal: React.FC = () => {
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[#006c4a] text-[18px]">lock</span>
             <span className="font-label-sm text-[11px] text-[#0b1c30] font-medium">
-              Receipt Vault Encrypted Local Manifest
+              Receipt Vault Local Manifest
             </span>
           </div>
           <span className="font-label-sm text-[11px] font-mono font-bold text-[#0b1c30] bg-[#ffffff] px-2 py-0.5 rounded shadow-sm">

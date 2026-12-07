@@ -9,8 +9,8 @@ export const NotificationsModal: React.FC = () => {
   const NOTIFICATIONS = [
     {
       id: '1',
-      title: 'Q4 Estimated Tax Safe Harbor Achieved',
-      desc: `Based on your $${netProfit.toLocaleString('en-US', { minimumFractionDigits: 2 })} net profit, you have satisfied IRS safe harbor thresholds for quarter 4.`,
+      title: 'Q4 Estimated Tax Reserve (25%)',
+      desc: `Based on your $${netProfit.toLocaleString('en-US', { minimumFractionDigits: 2 })} net profit, your estimated Q4 reserve is $${(netProfit * 0.25).toLocaleString('en-US', { minimumFractionDigits: 2 })}. Confirm safe-harbor status with a tax professional.`,
       time: '2h ago',
       icon: 'verified',
       color: 'text-[#006c4a] bg-[#82f5c1]/30',
@@ -26,7 +26,7 @@ export const NotificationsModal: React.FC = () => {
     {
       id: '3',
       title: 'Double-Entry Vault Synced',
-      desc: `All ${transactions.length} entries backed up to secure local ledger storage.`,
+      desc: `All ${transactions.length} entries backed up to the local IndexedDB store on your device.`,
       time: 'Yesterday',
       icon: 'cloud_done',
       color: 'text-[#565e74] bg-[#e5eeff]',

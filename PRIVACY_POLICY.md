@@ -25,6 +25,7 @@ LedgerLens operates under a **Strict Non-Sharing Policy**:
 
 - **No Automatic External Transmission**: Your data never leaves your device automatically.
 - **User-Initiated Sharing (Text & Email Only)**: Data, reports, or PDF tax verification packages are transmitted **only when explicitly initiated by you** through standard system dialogs (e.g., sending an export or receipt via **SMS/Text** or **Email**).
+- **Remote Image URLs**: If you attach a receipt that references a remote (http/https) image URL, the app fetches that URL only when you initiate a ZIP export containing it. No other network requests carry your ledger data.
 - **No Third-Party Brokers or Analytics**: We do not share, sell, or disclose your data to third-party ad networks, data brokers, or telemetry services.
 
 ---

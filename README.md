@@ -12,7 +12,7 @@
 - **Social Services Income Verification**: Export official proof-of-income PDF statements directly to the Android `Documents/` folder for SNAP, Medicaid, TANF, Section 8, and Child Care subsidies.
 - **Receipt Photo Vault & OCR Verification**: Native camera integration (`@capacitor/camera`) with thermal slip receipt scanning, thumbnail caching, and audit readiness metrics.
 - **Tax Reserve Safe Harbor**: Real-time calculation and one-tap allocation of the recommended 25% safe-harbor estimated tax reserve (Self-Employment + Federal/State).
-- **Export & Share Package**: Generate full `.zip` tax packages (CSV ledger + Schedule C summary report + cryptographic manifest) or share directly via email.
+- **Export & Share Package**: Generate full `.zip` tax packages (CSV ledger + Schedule C summary report + SHA-256 integrity manifest) or share directly via email.
 
 ---
 

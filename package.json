@@ -7,7 +7,7 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
+    "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "generate:icons": "node generate-android-icons.js"
   },
@@ -23,7 +23,6 @@
     "dexie": "^4.4.7",
     "html2pdf.js": "^0.14.0",
     "jszip": "^3.10.2",
-    "lucide-react": "^0.546.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0"

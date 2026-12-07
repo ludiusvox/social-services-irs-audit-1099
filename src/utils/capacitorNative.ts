@@ -22,10 +22,15 @@ export async function takeReceiptPhotoNative(): Promise<PhotoCaptureResult | nul
     });
 
     if (image.dataUrl) {
+      // Approximate the decoded size from the base64 payload length (4/3
+      // ratio) instead of reporting a hardcoded fake value.
+      const base64 = image.dataUrl.slice(image.dataUrl.indexOf(',') + 1);
+      const approxBytes = Math.floor((base64.length * 3) / 4);
+      const sizeMb = approxBytes / (1024 * 1024);
       return {
         url: image.dataUrl,
         fileName: `IMG_${Date.now()}.${image.format || 'jpg'}`,
-        size: '1.4 MB',
+        size: sizeMb >= 0.1 ? `${sizeMb.toFixed(1)} MB` : `${Math.max(1, Math.round(approxBytes / 1024))} KB`,
       };
     }
   } catch (e) {
@@ -119,7 +124,7 @@ export async function saveAndShareFileNative(
     return {
       success: true,
       nativeUri: fileUri,
-      message: `File ready to share: ${fileName}`,
+      message: savedDir === Directory.Cache ? `Saved to cache: ${fileName}` : `Saved to app data: ${fileName}`,
     };
   } catch (err) {
     console.error('Error writing file to device filesystem', err);

@@ -10,7 +10,7 @@ import { saveAndShareFileNative } from './capacitorNative';
  * markup injected into a transaction cannot execute in the report viewer,
  * print window, or PDF renderer.
  */
-function escapeHtml(value: unknown): string {
+export function escapeHtml(value: unknown): string {
   return String(value ?? '').replace(
     /[&<>"']/g,
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string)
@@ -37,6 +37,12 @@ function safeImageSrc(url: string | undefined | null): string {
   if (!url) return '';
   if (/^data:image\//i.test(url) || /^https?:\/\//i.test(url)) return escapeHtml(url);
   return '';
+}
+
+/** Locale date label that degrades gracefully for malformed stored dates. */
+function formatDateLabel(dateStr: string): string {
+  const d = new Date(dateStr);
+  return isNaN(d.getTime()) ? String(dateStr || '—') : d.toLocaleDateString('en-US');
 }
 
 export function generateLedgerCSV(transactions: Transaction[]): string {
@@ -351,7 +357,7 @@ export function generateSocialServicesReportHTML(
             <div>
               <h4 style="margin: 0 0 4px 0; font-size: 15px; font-weight: bold; color: #0f172a;">${escapeHtml(t.counterparty)}</h4>
               <p style="margin: 0; font-size: 11px; color: #475569;">
-                <strong>Date:</strong> ${new Date(t.date).toLocaleDateString('en-US')} &bull;
+                <strong>Date:</strong> ${formatDateLabel(t.date)} &bull;
                 <strong>Category:</strong> ${escapeHtml(t.category)} (${escapeHtml(t.categoryLine || 'General Expense')}) &bull;
                 <strong>Payment Method:</strong> ${escapeHtml(t.paymentMethod)}
               </p>

@@ -34,7 +34,9 @@ export function getGroupForDate(txDateStr?: string, txCreatedAt?: number): 'Futu
   }
 
   const msPerDay = 1000 * 60 * 60 * 24;
-  const diffDays = Math.floor((todayReset - txTime) / msPerDay);
+  // Math.round (not floor): across a DST spring-forward, yesterday's local
+  // midnight is only 23h before today's; floor would misclassify it as Today.
+  const diffDays = Math.round((todayReset - txTime) / msPerDay);
 
   if (diffDays < 0) {
     // Future-dated entries get their own bucket instead of being mislabeled Today
