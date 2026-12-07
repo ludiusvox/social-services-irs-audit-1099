@@ -79,9 +79,16 @@ npm run dev
 
 ---
 
-## Release Notes (v1.4 → v1.5)
+## Release Notes (v1.5 → v1.6)
 
-For full details, see [`CHANGELOG.md`](file:///home/aaronl/StudioProjects/social-services-irs-audit-1099/CHANGELOG.md).
+For full details, see [`CHANGELOG.md`](CHANGELOG.md).
+
+### What's New in v1.6.0
+
+- **Security review hardening**: signing credentials out of version control, CSV formula-injection neutralization, HTML escaping in all generated reports, real SHA-256 integrity digest, fully local avatar generation (no third-party requests carrying your name).
+- **Correctness fixes**: DST day-boundary grouping, future-dated entries get their own group, collision-resistant transaction ids, PayPal income breakdown accuracy, storage-quota backup resilience.
+- **Honest copy**: removed unfounded encryption/"safe harbor achieved" claims from UI and generated documents; failed exports now report failure.
+- **Dependency cleanup**: removed unused packages.
 
 ### What's New in v1.5.0
 

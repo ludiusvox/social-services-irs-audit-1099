@@ -4,6 +4,38 @@ All notable changes to the **LedgerLens** project will be documented in this fil
 
 ---
 
+## [1.6.0] - 2026-12-07
+
+### Security
+- **Signing credentials removed from version control**: release keystore passwords moved out of the tracked `android/app/build.gradle` into an untracked, gitignored `android/keystore.properties` (with environment-variable override). Note: the previous passwords remain in public git history — rotate them with `keytool -storepasswd` / `keytool -keypasswd`.
+- **CSV formula-injection neutralized**: ledger CSV export now prefixes fields beginning with `=`, `+`, `-`, or `@` with an apostrophe so spreadsheets (Excel / TurboTax / QuickBooks import) cannot execute them as formulas.
+- **HTML escaping in generated reports**: every user-controlled field (counterparty, category, profile name, case number, agency name, receipt file names and image URLs) is escaped before interpolation into HTML/PDF reports; receipt `<img src>` is restricted to `data:image/*` and http(s) sources.
+- **Real integrity digest**: the ZIP audit manifest now contains an actual SHA-256 hash of the ledger CSV, replacing a hardcoded fake hash and the misleading "Safe Harbor Achieved" status.
+- **No third-party avatar requests**: profile avatars are generated locally as initials SVG data URLs instead of calling ui-avatars.com with the user's name, making the offline-first privacy claim truthful.
+
+### Fixed
+- **DST day-boundary bug**: transactions dated yesterday were misclassified as "Today" across daylight-saving transitions (fixed-millisecond divisor replaced with calendar-day rounding).
+- **Future-dated entries**: future transactions now get their own "Future" ledger group instead of being labeled "Today".
+- **PayPal income mislabeling**: only `paymentMethod === 'paypal'` inflows count toward the PayPal breakdown (deposit/card inflows were mislabeled).
+- **Collision-resistant record ids**: transactions use `crypto.randomUUID()` instead of `Date.now()`, so two entries created in the same millisecond no longer silently overwrite each other in Dexie.
+- **Toast key collisions**: toast keys use a monotonic counter (same-millisecond `Date.now()` keys dropped toasts).
+- **State purity**: Dexie writes no longer happen inside `setState` updater functions (ref-based pattern).
+- **Storage quota resilience**: the localStorage backup retries ledger-only (receipt images omitted) on quota errors instead of silently losing the backup.
+- **Download reliability**: blob object URLs are revoked asynchronously (synchronous revocation could cancel downloads in some webviews).
+- **Honest error reporting**: failed exports now show failure toasts instead of success toasts; native save messages report the actual save location; camera photo sizes are computed from the real payload.
+- **Honest UI copy**: removed unfounded claims ("256-bit client-side encrypted", "cryptographically logged", "safe harbor achieved", "encrypted portal transmission", "password-protected handoff link") from UI and generated documents.
+- **Invalid dates**: reports render the raw stored value instead of "Invalid Date" for malformed dates.
+
+### Removed
+- Unused dependencies: `@google/genai`, `express`, `dotenv`, `motion`, `lucide-react`, `@types/express`, `@types/jszip`, `autoprefixer`, `esbuild`.
+- Tracked IDE cache file `.idea/caches/deviceStreaming.xml` (now gitignored).
+
+### Changed
+- `android/gradle.properties`: removed machine-specific `org.gradle.java.home` — set it per-machine in `~/.gradle/gradle.properties`.
+- `generate-android-icons.js`: portable source-icon lookup (`os.homedir()` instead of a hardcoded user path).
+
+---
+
 ## [1.5.0] - 2026-11-14
 
 ### Added

@@ -191,7 +191,7 @@ This export is not an IRS filing and has not been reviewed by the IRS.
     `CASE-SS-${taxYear}-89421`,
     'County Dept of Social Services',
     userProfile,
-    taxYear
+    undefined
   );
   zip.file('Income_And_Receipt_Verification_Report.html', reportHtml);
 
